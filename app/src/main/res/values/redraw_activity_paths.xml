@@ -1,0 +1,4 @@
+<resources>
+    <string name="redraw_activity_up_path" translatable="false">M1.1667,0 L2.3334,1.534 H0 Z</string>
+    <string name="redraw_activity_down_path" translatable="false">M0,2.333 H2.3334 L1.1667,3.867 Z</string>
+</resources>

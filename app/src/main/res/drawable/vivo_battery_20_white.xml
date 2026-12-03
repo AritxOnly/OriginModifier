@@ -1,0 +1,22 @@
+<level-list xmlns:android="http://schemas.android.com/apk/res/android">
+<item android:maxLevel="5" android:drawable="@drawable/vivo_battery_20_00_white"/>
+<item android:maxLevel="10" android:drawable="@drawable/vivo_battery_20_01_white"/>
+<item android:maxLevel="15" android:drawable="@drawable/vivo_battery_20_02_white"/>
+<item android:maxLevel="21" android:drawable="@drawable/vivo_battery_20_03_white"/>
+<item android:maxLevel="26" android:drawable="@drawable/vivo_battery_20_04_white"/>
+<item android:maxLevel="31" android:drawable="@drawable/vivo_battery_20_05_white"/>
+<item android:maxLevel="36" android:drawable="@drawable/vivo_battery_20_06_white"/>
+<item android:maxLevel="42" android:drawable="@drawable/vivo_battery_20_07_white"/>
+<item android:maxLevel="47" android:drawable="@drawable/vivo_battery_20_08_white"/>
+<item android:maxLevel="52" android:drawable="@drawable/vivo_battery_20_09_white"/>
+<item android:maxLevel="57" android:drawable="@drawable/vivo_battery_20_10_white"/>
+<item android:maxLevel="63" android:drawable="@drawable/vivo_battery_20_11_white"/>
+<item android:maxLevel="68" android:drawable="@drawable/vivo_battery_20_12_white"/>
+<item android:maxLevel="73" android:drawable="@drawable/vivo_battery_20_13_white"/>
+<item android:maxLevel="78" android:drawable="@drawable/vivo_battery_20_14_white"/>
+<item android:maxLevel="84" android:drawable="@drawable/vivo_battery_20_15_white"/>
+<item android:maxLevel="89" android:drawable="@drawable/vivo_battery_20_16_white"/>
+<item android:maxLevel="94" android:drawable="@drawable/vivo_battery_20_17_white"/>
+<item android:maxLevel="99" android:drawable="@drawable/vivo_battery_20_18_white"/>
+<item android:maxLevel="100" android:drawable="@drawable/vivo_battery_20_19_white"/>
+</level-list>

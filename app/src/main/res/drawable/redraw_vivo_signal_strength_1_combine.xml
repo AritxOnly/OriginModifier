@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16.52dp"
+    android:height="15.008dp"
+    android:viewportWidth="14.75"
+    android:viewportHeight="13.4">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M1.9937,8.7167 H2.5562 a.74,.74 0 0 1 .74,.74 V11.5767 a.74,.74 0 0 1 -.74,.74 H1.9937 a.74,.74 0 0 1 -.74,-.74 V9.4567 a.74,.74 0 0 1 .74,-.74 Z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:fillAlpha="0.2"
+        android:pathData="M5.64,6.6445 H6.2025 a.74,.74 0 0 1 .74,.74 V11.5767 a.74,.74 0 0 1 -.74,.74 H5.64 a.74,.74 0 0 1 -.74,-.74 V7.3845 a.74,.74 0 0 1 .74,-.74 Z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:fillAlpha="0.2"
+        android:pathData="M9.2863,4.5723 H9.8488 a.74,.74 0 0 1 .74,.74 V11.5767 a.74,.74 0 0 1 -.74,.74 H9.2863 a.74,.74 0 0 1 -.74,-.74 V5.3123 a.74,.74 0 0 1 .74,-.74 Z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:fillAlpha="0.2"
+        android:pathData="M12.9326,2.5 H13.4951 a.74,.74 0 0 1 .74,.74 V11.5767 a.74,.74 0 0 1 -.74,.74 H12.9326 a.74,.74 0 0 1 -.74,-.74 V3.24 a.74,.74 0 0 1 .74,-.74 Z" />
+</vector>

@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+ <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
+ <application android:name=".OriginApp" android:label="OriginModifier" android:description="@string/origin_description" android:theme="@style/AppTheme" android:icon="@drawable/ic_launcher_mhm" android:allowBackup="false">
+  <activity android:name=".DetailSettingsActivity" android:exported="false"/>
+  <activity android:name=".SettingsActivity" android:exported="true">
+   <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/><category android:name="de.robv.android.xposed.category.MODULE_SETTINGS"/></intent-filter>
+  </activity>
+ </application>
+</manifest>

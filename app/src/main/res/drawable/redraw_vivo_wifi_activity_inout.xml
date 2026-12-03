@@ -1,0 +1,8 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="15.68dp" android:height="11.2dp"
+    android:viewportWidth="14" android:viewportHeight="10">
+    <group android:translateX="11.155" android:translateY="5.669">
+        <path android:fillColor="#FFFFFFFF" android:pathData="@string/redraw_activity_up_path" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="@string/redraw_activity_down_path" />
+    </group>
+</vector>

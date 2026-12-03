@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Extend the approved 28-unit composition through the adaptive icon overscan. -->
+    <group android:scaleX="2.5714286" android:scaleY="2.5714286"
+        android:translateX="18" android:translateY="18">
+        <path android:fillColor="@color/hypermodifier_icon_background" android:pathData="M-8,-8 H36 V36 H-8 Z" />
+        <path android:fillColor="@color/icon_amber_arc" android:pathData="M-8,-8 H36 V8.45 L28,4.7 C18.4,0.2 6.9,1.7 0,10.3 L-8,20.27 Z" />
+    </group>
+</vector>
