@@ -185,6 +185,14 @@ final class OriginAppHooks {
         indicators.install(module, loader);
         installPluginDiscovery(loader);
         try { icons.install(module, loader); } catch (ReflectiveOperationException ex) { Log.w(TAG, "Material status icons unavailable", ex); }
+            // iOS 风格状态栏：默认关闭，开启时接管整条状态栏并与图标重绘互斥
+            try {
+                if (IosPrefs.flag("ios_status_bar", false)) {
+                    new com.aritxonly.myhypermodifier.app.iosbar.IosStatusBar().install(loader);
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "iOS status bar unavailable", t);
+            }
         try {
             Class<?> row = loader.loadClass("com.android.systemui.statusbar.notification.row.NotificationBackgroundView");
             setRadius = row.getDeclaredMethod("setRadius", float.class, float.class);
