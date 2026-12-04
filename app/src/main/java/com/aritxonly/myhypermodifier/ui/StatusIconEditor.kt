@@ -173,7 +173,50 @@ internal fun StatusIconEditor(prefs: SharedPreferences?, padding: PaddingValues,
         }
     }
 
+    var iosBar by remember(prefs) {
+        mutableStateOf(prefs?.getBoolean("ios_status_bar", false) ?: false)
+    }
+
     Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
+        // iOS 风格状态栏：可选功能，开启后接管整条状态栏，与图标重绘互斥
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable {
+                    val next = !iosBar
+                    iosBar = next
+                    prefs?.edit()?.putBoolean("ios_status_bar", next)?.apply()
+                }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("iOS 风格状态栏", style = MiuixTheme.textStyles.body1)
+                Text(
+                    "左侧时钟、右侧信号与电量。开启后下方图标重绘不生效。",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+            Box(
+                Modifier
+                    .width(44.dp)
+                    .height(26.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(if (iosBar) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.3f)),
+                contentAlignment = if (iosBar) Alignment.CenterEnd else Alignment.CenterStart,
+            ) {
+                Box(
+                    Modifier
+                        .padding(3.dp)
+                        .size(20.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.White),
+                )
+            }
+        }
         StatusBarSample(state, sample, darkInk, chrome, stockHeight, stockCorners, selectKind,
             onNext = { sample = Sample.entries[(sample.ordinal + 1) % Sample.entries.size] },
             onBackground = { darkInk = !darkInk }, localOnly = prefs == null)
