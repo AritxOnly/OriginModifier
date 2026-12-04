@@ -17,74 +17,6 @@ import java.util.Locale;
 
 /** Pure canvas renderer shared by SystemUI and the in-app preview. */
 public final class BarRenderer {
-    static boolean hasBarLyric(boolean rightSide) {
-        String place = IosPrefs.get("sb_lyric_place", "off");
-        if (!(rightSide ? "battery" : "clock").equals(place)) return false;
-        if (!IosPrefs.flag("sb_lyric_playing_only", true) || LyricBridge.playingNow) {
-            // 继续判断有没有词
-        } else {
-            return false;
-        }
-        if (LyricBridge.islandExpanded
-                && android.os.SystemClock.uptimeMillis() - LyricBridge.expandedAt < 2500) return false;
-        String cur = LyricBridge.lineNow;
-        if (cur != null && !cur.isEmpty()) return true;
-        return IosPrefs.flag("sb_lyric_dots", true) && LyricBridge.interludeNow;
-    }
-
-    /** 状态栏歌词：位置/长度/字号/双行/换行/逐字/间奏点/遮挡裁切都在这里。 */
-    private static void drawBarLyric(Canvas c, Paint p, float width, float cy, float u,
-                                     int fg, boolean rightSide) {
-        String place = IosPrefs.get("sb_lyric_place", "off");
-        if (!(rightSide ? "battery" : "clock").equals(place)) return;
-        if (IosPrefs.flag("sb_lyric_playing_only", true) && !LyricBridge.playingNow) return;
-        if (LyricBridge.islandExpanded
-                && android.os.SystemClock.uptimeMillis() - LyricBridge.expandedAt < 2500) return;
-        String cur = LyricBridge.lineNow == null ? "" : LyricBridge.lineNow;
-        boolean dots = cur.isEmpty();
-        if (dots) {
-            if (!IosPrefs.flag("sb_lyric_dots", true) || !LyricBridge.interludeNow) return;
-            String[] pat = {"·  ·  ·", "●  ·  ·", "●  ●  ·", "●  ●  ●"};
-            cur = pat[(int) ((System.currentTimeMillis() / 420) % 4)];
-        }
-        p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        p.setTextScaleX(1f);
-        p.setTextSize(IosPrefs.number("sb_lyric_size", 14, 10, 22) * u);
-        p.setColor(fg);
-        p.setTextAlign(rightSide ? Paint.Align.RIGHT : Paint.Align.LEFT);
-        float islandL = LyricBridge.islandLeft > 1f ? LyricBridge.islandLeft : width * 0.31f;
-        float islandR = LyricBridge.islandRight > 1f ? LyricBridge.islandRight : width * 0.69f;
-        float room = rightSide ? (width - 12f * u - (islandR + 6f * u))
-                : ((islandL - 6f * u) - 12f * u);
-        float avail = Math.min(width * IosPrefs.number("sb_lyric_len", 52, 20, 80) / 100f, Math.max(40f, room));
-        String line = clip(p, cur, avail);
-        float x = rightSide ? width - 12f * u : 12f * u;
-        String prev = IosPrefs.flag("sb_lyric_two", false) ? LyricBridge.prevNow : "";
-        if (prev != null && !prev.isEmpty()) {
-            float base = p.getTextSize();
-            p.setTextSize(base * 0.78f);
-            p.setAlpha(140);
-            c.drawText(clip(p, prev, avail), x, cy - base * 0.52f - (p.ascent() + p.descent()) / 2f, p);
-            p.setAlpha(255);
-            p.setTextSize(base);
-        }
-        float by = cy + (prev != null && !prev.isEmpty() ? p.getTextSize() * 0.42f : 0f)
-                - (p.ascent() + p.descent()) / 2f;
-        if (false) {
-            float tw = p.measureText(line);
-            p.setColor((fg & 0x00FFFFFF) | 0x59000000);
-            c.drawText(line, x, by, p);
-            p.setColor(fg);
-            c.save();
-            if (rightSide) c.clipRect(x - tw, 0f, x - tw + tw * LyricBridge.ratioNow, cy * 2f);
-            else c.clipRect(x, 0f, x + tw * LyricBridge.ratioNow, cy * 2f);
-            c.drawText(line, x, by, p);
-            c.restore();
-        } else {
-            c.drawText(line, x, by, p);
-        }
-    }
-
     private static String clip(Paint p, String text, float maxW) {
         if (p.measureText(text) <= maxW) return text;
         String s = text;
@@ -123,7 +55,6 @@ public final class BarRenderer {
             c.drawRect(0, 0, width, s.barH, p);
         }
 
-        drawBarLyric(c, p, width, cy, u, fg, false);
         // Time, left side, iOS bold.
         p.setTypeface(tfBold);
         p.setTextSize(17f * u);
@@ -146,9 +77,7 @@ public final class BarRenderer {
                     cy - (p.ascent() + p.descent()) / 2f, p);
             p.clearShadowLayer();
         }
-        String lyricLine = "off".equals(IosPrefs.get("sb_lyric_place", "off")) ? "" : LyricBridge.lineNow;
-        boolean clockLyric = false && "clock".equals(IosPrefs.get("sb_lyric_place", "off"))
-                && lyricLine != null && !lyricLine.isEmpty() && !LyricBridge.islandExpanded;
+        boolean clockLyric = false;
         if (clockLyric) {
             float f0 = 1f;
             int cfg0 = IosPrefs.number("island_sb_lyric_size", 1, 0, 2);
@@ -193,34 +122,8 @@ public final class BarRenderer {
         }
 
         boolean batteryLyric = false;
-        {
-            String place = IosPrefs.get("sb_lyric_place", "off");
-            String ln = LyricBridge.lineNow;
-            batteryLyric = "battery".equals(place) && ln != null && !ln.isEmpty()
-                    && !LyricBridge.islandExpanded;
-            if (batteryLyric) {
-                RectF a = s.avoid;
-                RectF cover = new RectF(width * 0.42f, 0, width, s.barH);
-                s.avoid = a == null ? cover : new RectF(
-                        Math.min(a.left, cover.left), a.top,
-                        Math.max(a.right, cover.right), Math.max(a.bottom, cover.bottom));
-                float f = 1f;
-                int cfg = IosPrefs.number("island_sb_lyric_size", 1, 0, 2);
-                if (cfg == 0) f = 0.86f;
-                if (cfg == 2) f = 1.15f;
-                p.setTypeface(tfBold);
-                p.setTextSize(13.5f * u * f);
-                p.setTextScaleX(1f);
-                p.setColor(fg);
-                p.setTextAlign(Paint.Align.RIGHT);
-                String show = clip(p, ln, width * 0.5f);
-                c.drawText(show, width - INSET * u + s.insetRight,
-                        cy - (p.ascent() + p.descent()) / 2f, p);
-                p.clearShadowLayer();
-            }
-        }
 
-        drawBarLyric(c, p, width, cy, u, fg, true);
+
         // Right cluster, right to left: battery, Wi-Fi, signal, 5G.
         // iOS keeps ~30pt on a 393pt-wide screen ≈ 7.6% of the width. Scaled
         // to our 419.3-unit canvas that is 32u on both sides, not a copy of the
