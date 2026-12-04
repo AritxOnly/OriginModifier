@@ -3,9 +3,7 @@ package com.aritxonly.myhypermodifier.app.iosbar;
 /**
  * 状态栏设置的读取入口。
  *
- * TODO(PR): 接到 OriginModifier 现有的 SharedPreferences 上。当前实现只是为了
- * 让移植代码能独立编译；合并前应改成与工程一致的偏好文件，键名统一加
- * ios_status_ 前缀。
+ * 使用工程现有的偏好文件 origin_ui；值兼容 Boolean / String("1") / Integer。
  */
 public final class IosPrefs {
     private static android.content.SharedPreferences sPrefs;
@@ -23,7 +21,7 @@ public final class IosPrefs {
                         .getMethod("currentApplication").invoke(null);
                 if (app instanceof android.content.Context) {
                     sPrefs = ((android.content.Context) app).getSharedPreferences(
-                            "ios_status_bar", android.content.Context.MODE_PRIVATE);
+                            "origin_ui", android.content.Context.MODE_PRIVATE);
                 }
             } catch (Throwable ignored) {
             }
@@ -33,7 +31,15 @@ public final class IosPrefs {
 
     public static boolean flag(String key, boolean def) {
         try {
-            return p() == null ? def : p().getBoolean(key, def);
+            if (p() == null) return def;
+            Object v = p().getAll().get(key);
+            if (v instanceof Boolean) return (Boolean) v;
+            if (v instanceof String) {
+                String t = ((String) v).trim();
+                return "1".equals(t) || "true".equalsIgnoreCase(t);
+            }
+            if (v instanceof Integer) return ((Integer) v) != 0;
+            return def;
         } catch (Throwable t) {
             return def;
         }
@@ -49,7 +55,10 @@ public final class IosPrefs {
 
     public static int number(String key, int def, int min, int max) {
         try {
-            int v = p() == null ? def : p().getInt(key, def);
+            if (p() == null) return def;
+            Object o = p().getAll().get(key);
+            int v = o instanceof Integer ? (Integer) o
+                    : o instanceof String ? Integer.parseInt(((String) o).trim()) : def;
             return Math.max(min, Math.min(max, v));
         } catch (Throwable t) {
             return def;
