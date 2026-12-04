@@ -77,23 +77,8 @@ public final class BarRenderer {
                     cy - (p.ascent() + p.descent()) / 2f, p);
             p.clearShadowLayer();
         }
-        boolean clockLyric = false;
-        if (clockLyric) {
-            float f0 = 1f;
-            int cfg0 = IosPrefs.number("island_sb_lyric_size", 1, 0, 2);
-            if (cfg0 == 0) f0 = 0.86f;
-            if (cfg0 == 2) f0 = 1.15f;
-            p.setTypeface(tfBold);
-            p.setTextSize(14f * u * f0);
-            p.setTextScaleX(1f);
-            p.setColor(fg);
-            p.setTextAlign(Paint.Align.LEFT);
-            float maxW = width * 0.52f - timeX;
-            String show = clip(p, lyricLine, maxW);
-            c.drawText(show, timeX, cy - (p.ascent() + p.descent()) / 2f, p);
-            p.clearShadowLayer();
-        }
-        if (!hasBarLyric(false) && !clockLyric && !s.rightOnly && !avoided(timeRect, s)) {
+        if (!s.rightOnly && !avoided(timeRect, s)) {
+
             int timeA = Math.round(255 * Math.max(0f, Math.min(1f, s.timeAlpha)));
             if (timeA > 4) {
             p.setAlpha(timeA);
