@@ -29,6 +29,8 @@ final class OriginAppHooks {
     private Method setRadius, setTileCorner;
     private int notification = -1;
     
+    private final FocusSelection focusSelection = new FocusSelection();
+    private final WidgetCorners musicCorners = new WidgetCorners(ControlCorner.MUSIC);
     private final WidgetCorners iotCorners = new WidgetCorners(ControlCorner.IOT);
     private final SliderShape sliderShape = new SliderShape();
     private final ControlCorner.Settings corners = new ControlCorner.Settings();
@@ -139,7 +141,11 @@ final class OriginAppHooks {
         if ((pkg.equals("com.vivo.moodcube") || pkg.equals("com.bbk.launcher2")) && pkg.equals(Application.getProcessName())) {
             var prefs = module.getRemotePreferences("origin");
             MoodPreset.installWriter(module, param.getClassLoader(), prefs);
-            if (pkg.equals("com.bbk.launcher2")) new DesktopCorners(module, param.getClassLoader(), prefs).install();
+            if (pkg.equals("com.bbk.launcher2")) {
+                DesktopCorners desktop = new DesktopCorners(module, param.getClassLoader(), prefs);
+                desktop.install();
+                new DrawerModules(desktop.sharedIcons, prefs).install(module, param.getClassLoader());
+            }
             return;
         }
         pluginOnly = "com.vivo.systemuiplugin".equals(param.getPackageName()) && param.getPackageName().equals(Application.getProcessName());
@@ -178,13 +184,13 @@ final class OriginAppHooks {
         for (Runnable change : geometryChanges.values()) change.run();
         statusScale.install(module, loader);
         iconGeometry.install(module, loader, icons);
-        // The music plugin owns its content. Round its host only after inflation.
+        musicCorners.install(module, loader);
         iotCorners.install(module, loader);
-        try { materialBattery.install(module, loader); } catch (ReflectiveOperationException ex) { Log.w(TAG, "Battery drawing unavailable", ex); }
+        try { materialBattery.install(module, loader); } catch (ReflectiveOperationException ex) { HookReport.warn("Battery drawing unavailable", ex); }
         edges.install(module, loader);
         indicators.install(module, loader);
         installPluginDiscovery(loader);
-        try { icons.install(module, loader); } catch (ReflectiveOperationException ex) { Log.w(TAG, "Material status icons unavailable", ex); }
+        try { icons.install(module, loader); } catch (ReflectiveOperationException ex) { HookReport.warn("Material status icons unavailable", ex); }
         try {
             Class<?> row = loader.loadClass("com.android.systemui.statusbar.notification.row.NotificationBackgroundView");
             setRadius = row.getDeclaredMethod("setRadius", float.class, float.class);
@@ -197,7 +203,7 @@ final class OriginAppHooks {
                 float px = notification * view.getResources().getDisplayMetrics().density;
                 return chain.proceed(new Object[]{top == 0 ? 0f : px, bottom == 0 ? 0f : px});
             });
-        } catch (ReflectiveOperationException e) { Log.w(TAG, "通知背景入口不可用", e); }
+        } catch (ReflectiveOperationException e) { HookReport.warn("通知背景入口不可用", e); }
         try {
             Class<?> tile = loader.loadClass("com.android.systemui.plugins.qs.QSTileView");
             for (var constructor : tile.getDeclaredConstructors()) module.hook(constructor).intercept(chain -> {
@@ -208,12 +214,32 @@ final class OriginAppHooks {
                     installTile(child);
                 return result;
             });
-        } catch (ReflectiveOperationException e) { Log.w(TAG, "控制中心入口不可用", e); }
+        } catch (ReflectiveOperationException e) { HookReport.warn("控制中心入口不可用", e); }
     }
 
     private void installPluginDiscovery(ClassLoader loader) {
+        String factoryName = "com.android.systemui.shared.plugins.PluginInstance$";
         try {
-            Class<?> factory = loader.loadClass("com.android.systemui.shared.plugins.PluginInstance$Factory");
+            Class<?> type = loader.loadClass(factoryName + "PluginFactory");
+            Method create = type.getDeclaredMethod("createClassLoader");
+            var info = type.getDeclaredField("pluginAppInfo");
+            info.setAccessible(true);
+            module.hook(create).intercept(chain -> {
+                Object result = chain.proceed();
+                var plugin = (android.content.pm.ApplicationInfo) info.get(chain.getThisObject());
+                if (result instanceof ClassLoader child && plugin != null
+                        && "com.vivo.systemuiplugin".equals(plugin.packageName)) {
+                    HookReport.hit("控制中心插件加载");
+                    installTile(child);
+                }
+                return result;
+            });
+            HookReport.installed("控制中心插件加载");
+            return;
+        } catch (ReflectiveOperationException ignored) { /* Earlier builds use Factory. */ }
+        try {
+            Class<?> factory = loader.loadClass(factoryName + "Factory");
+            boolean found = false;
             for (Method method : factory.getDeclaredMethods()) {
                 Class<?>[] args = method.getParameterTypes();
                 if (method.getReturnType() != ClassLoader.class || args.length == 0 ||
@@ -221,12 +247,17 @@ final class OriginAppHooks {
                 module.hook(method).intercept(chain -> {
                     Object result = chain.proceed();
                     android.content.pm.ApplicationInfo info = (android.content.pm.ApplicationInfo) chain.getArg(args.length - 1);
-                    if (result instanceof ClassLoader && "com.vivo.systemuiplugin".equals(info.packageName))
+                    if (result instanceof ClassLoader && info != null && "com.vivo.systemuiplugin".equals(info.packageName)) {
+                        HookReport.hit("控制中心插件加载");
                         installTile((ClassLoader) result);
+                    }
                     return result;
                 });
+                found = true;
             }
-        } catch (ReflectiveOperationException ex) { Log.w(TAG, "Plugin factory unavailable", ex); }
+            if (!found) throw new NoSuchMethodException(factory.getName());
+            HookReport.installed("控制中心插件加载");
+        } catch (ReflectiveOperationException ex) { HookReport.failed("控制中心插件加载", ex); }
     }
 
     private ClassLoader attempted;
@@ -234,6 +265,14 @@ final class OriginAppHooks {
         if (attempted == loader) return;
         attempted = loader;
         installDetailCorners(loader);
+        try {
+            focusSelection.installMaterial(module, loader);
+            HookReport.installed("专注模式材质圆角");
+        } catch (ReflectiveOperationException | RuntimeException e) { HookReport.failed("专注模式材质圆角", e); }
+        try {
+            focusSelection.install(module, loader);
+            HookReport.installed("专注模式选中背景");
+        } catch (ReflectiveOperationException | RuntimeException e) { HookReport.failed("专注模式选中背景", e); }
         try {
             Class<?> helper = loader.loadClass("com.vivo.systemuiplugin.systemui.qs.utils.VivoEffectHelper");
             var circle = helper.getDeclaredField("isCircle");
@@ -260,7 +299,7 @@ final class OriginAppHooks {
                     chain.getArg(3), px, px});
             });
             Log.i(TAG, "Installed MoodCube fillet consumer in " + Application.getProcessName());
-        } catch (ReflectiveOperationException ex) { Log.w(TAG, "Effect fillet path unavailable", ex); }
+        } catch (ReflectiveOperationException ex) { HookReport.warn("Effect fillet path unavailable", ex); }
         try {
             Method method = loader.loadClass("com.vivo.systemuiplugin.systemui.qs.tileimpl.os7.QsExtKt")
                     .getDeclaredMethod("setViewG2Corner$default", View.class, float.class);
@@ -273,7 +312,7 @@ final class OriginAppHooks {
             });
             setTileCorner = method;
             Log.i(TAG, "Installed OS7 G2 tile corner hook");
-        } catch (ReflectiveOperationException e) { Log.w(TAG, "G2 圆角入口不可用", e); }
+        } catch (ReflectiveOperationException e) { HookReport.warn("G2 圆角入口不可用", e); }
     }
 
     private void installDetailCorners(ClassLoader loader) {
@@ -284,7 +323,7 @@ final class OriginAppHooks {
             reloadDetailBar = bar.getDeclaredMethod("onSystemFilletChanged", int.class, int.class);
             installDetailBar(loader.loadClass(pkg + "qs.ui.VivoQsBrightnessDetailSeekBar"), ControlCorner.BRIGHTNESS);
             installDetailBar(loader.loadClass(pkg + "qs.volume.seekbar.VivoQsVolumeDetailSeekBar"), ControlCorner.VOLUME);
-        } catch (ReflectiveOperationException e) { Log.w(TAG, "Detail slider radius", e); }
+        } catch (ReflectiveOperationException e) { HookReport.warn("Detail slider radius", e); }
         try {
             Class<?> applier = loader.loadClass(pkg + "qs.utils.effect.BlurEffectApplier");
             Method blur = applier.getDeclaredMethod("applyBlurBg", View.class,
@@ -298,7 +337,7 @@ final class OriginAppHooks {
                 return chain.proceed(new Object[]{view, chain.getArg(1), chain.getArg(2), chain.getArg(3),
                         chain.getArg(4), sliderShape.pixels(view, radius)});
             });
-        } catch (ReflectiveOperationException e) { Log.w(TAG, "Detail material radius", e); }
+        } catch (ReflectiveOperationException e) { HookReport.warn("Detail material radius", e); }
         try {
             Class<?> focus = loader.loadClass(pkg + "vivoqscenter.view.VivoFocusDetailItemView");
             focusSize = focus.getDeclaredMethod("updateSize", float.class, float.class, float.class, float.class, int.class);
@@ -332,7 +371,7 @@ final class OriginAppHooks {
                 }
                 return result;
             });
-        } catch (ReflectiveOperationException e) { Log.w(TAG, "Focus selection radius", e); }
+        } catch (ReflectiveOperationException e) { HookReport.warn("Focus selection radius", e); }
     }
 
     private void installDetailBar(Class<?> type, ControlCorner group) throws ReflectiveOperationException {
@@ -388,9 +427,10 @@ final class OriginAppHooks {
         boolean active = preset.active(preferences);
         int changedCorners = corners.read(preferences, active);
         if (!pluginOnly && changedCorners != 0) {
-            
+            musicCorners.update(corners.effective(ControlCorner.MUSIC));
             iotCorners.update(corners.effective(ControlCorner.IOT));
         }
+        focusSelection.update(corners.effective(ControlCorner.TILE));
         int nextRow = active ? preferences.getInt("notification", -1) : -1;
         replaying = true;
         try {
@@ -409,6 +449,7 @@ final class OriginAppHooks {
                     if (!corners.changed(view, changedCorners)) continue;
                     FocusBounds b = entry.getValue();
                     focusSize.invoke(view, b.left, b.top, b.right, b.bottom, b.stock);
+                    view.invalidateOutline();
                 }
                 for (var entry : effectHelpers.entrySet()) {
                     View view = entry.getValue().get();
@@ -421,7 +462,7 @@ final class OriginAppHooks {
                     if (corners.changed(entry.getKey(), changedCorners)) setTileCorner.invoke(null, entry.getKey(), entry.getValue());
                 }
             }
-        } catch (ReflectiveOperationException e) { Log.w(TAG, "设置刷新失败", e); }
+        } catch (ReflectiveOperationException e) { HookReport.warn("设置刷新失败", e); }
         finally { replaying = false; }
     }
 }

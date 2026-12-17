@@ -71,15 +71,18 @@ public class StatusIconGeometryTest {
         row.addView(arrows, new LinearLayout.LayoutParams(3, 12));
         row.addView(bars, new LinearLayout.LayoutParams(18, 14));
         MobileRedrawActivity.Position position = new MobileRedrawActivity.Position(arrows);
+        arrows.setTranslationX(3f);
         position.setEnabled(true);
         for (int visibility : new int[]{View.VISIBLE, View.GONE, View.VISIBLE}) {
             arrows.setVisibility(visibility);
             row.measure(0, 0);
             row.layout(0, 0, row.getMeasuredWidth(), row.getMeasuredHeight());
+            assertEquals(4f, arrows.getTranslationX(), 0f);
             assertEquals(3, bars.getLeft());
             assertEquals(21, row.getWidth());
         }
         position.setEnabled(false);
+        assertEquals(3f, arrows.getTranslationX(), 0f);
         arrows.setVisibility(View.GONE);
         row.measure(0, 0);
         row.layout(0, 0, row.getMeasuredWidth(), row.getMeasuredHeight());

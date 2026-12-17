@@ -19,7 +19,7 @@ import static com.aritxonly.myhypermodifier.StatusIconConfig.Style;
 
 /** Wifi and VivoMobileSignal bind resource IDs. StatusBarIconView loads its Icon directly. */
 final class MaterialStatusIcons implements View.OnAttachStateChangeListener {
-    private static final int INSET_TYPE = -1, INSET_5G_TYPE = -2;
+    private static final int INSET_TYPE = -1, INSET_5G_TYPE = -2, INSET_5GA_TYPE = -3;
     private static final String HOST = "com.android.systemui";
     private static final class Mapping {
         final Kind kind;
@@ -58,6 +58,29 @@ final class MaterialStatusIcons implements View.OnAttachStateChangeListener {
             onImageResource(image, id);
             return result;
         });
+        HookReport.installed("移动信号图标");
+        // ROM-compiled signal setters can bypass the ImageView hook. After the vendor
+        // bind, mDrawableId contains the resource actually displayed (or a drawable hash).
+        try {
+            Class<?> signal = loader.loadClass("com.vivo.systemui.statusbar.network.VivoMobileSignal");
+            Field drawableId = signal.getSuperclass().getDeclaredField("mDrawableId");
+            drawableId.setAccessible(true);
+            module.hook(signal.getDeclaredMethod("setLevel", int.class, boolean.class, boolean.class)).intercept(chain -> {
+                Object result = chain.proceed();
+                ImageView image = (ImageView) chain.getThisObject();
+                HookReport.hit("VivoMobileSignal.setLevel");
+                Binding bound = images.get(image);
+                if (bound != null && bound.custom && bound.displayed.get() == image.getDrawable()) return result;
+                if (!attempted && HOST.equals(image.getContext().getPackageName())) initialize(image.getContext());
+                int id = drawableId.getInt(image);
+                Mapping map = ids.get(id);
+                if (map != null && map.kind == Kind.MOBILE) onImageResource(image, id);
+                return result;
+            });
+            HookReport.installed("VivoMobileSignal.setLevel");
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            HookReport.warn("VivoMobileSignal.setLevel", error);
+        }
         Class<?> viewClass = loader.loadClass("com.android.systemui.statusbar.StatusBarIconView");
         Class<?> iconClass = loader.loadClass("com.android.internal.statusbar.StatusBarIcon");
         Field source = iconClass.getField("icon");
@@ -89,7 +112,14 @@ final class MaterialStatusIcons implements View.OnAttachStateChangeListener {
         }
         Drawable stock = image.getDrawable();
         Drawable chosen = resolve(image, map, id, stock, false);
-        if (chosen != stock) image.setImageDrawable(chosen);
+        if (chosen == stock) return;
+        image.setImageDrawable(chosen);
+        // ImageView detaches the previous image during replacement. When that same
+        // image is now the inset's child, reconnect its tint invalidations to the view.
+        if (chosen instanceof android.graphics.drawable.InsetDrawable inset && stock != null
+                && inset.getDrawable() == stock && image.getDrawable() == inset && stock.getCallback() == null) {
+            stock.setCallback(inset);
+        }
     }
 
     void bindXmlArrow(View target, int sourceId) {
@@ -123,8 +153,8 @@ final class MaterialStatusIcons implements View.OnAttachStateChangeListener {
         add(host, "vivo_ic_4g_mobiledata_combine", Kind.MOBILE, 0, R.drawable.os_vivo_ic_4g_mobiledata_combine, INSET_TYPE);
         add(host, "vivo_ic_4g_plus_mobiledata", Kind.MOBILE, 0, R.drawable.os_vivo_ic_4g_plus_mobiledata, INSET_TYPE);
         add(host, "vivo_ic_4g_plus_mobiledata_combine", Kind.MOBILE, 0, R.drawable.os_vivo_ic_4g_plus_mobiledata_combine, INSET_TYPE);
-        add(host, "vivo_ic_5g_a_mobiledata", Kind.MOBILE, 0, R.drawable.os_vivo_ic_5g_a_mobiledata, INSET_5G_TYPE);
-        add(host, "vivo_ic_5g_a_mobiledata_combine", Kind.MOBILE, 0, R.drawable.os_vivo_ic_5g_a_mobiledata_combine, INSET_5G_TYPE);
+        add(host, "vivo_ic_5g_a_mobiledata", Kind.MOBILE, 0, R.drawable.os_vivo_ic_5g_a_mobiledata, INSET_5GA_TYPE);
+        add(host, "vivo_ic_5g_a_mobiledata_combine", Kind.MOBILE, 0, R.drawable.os_vivo_ic_5g_a_mobiledata_combine, INSET_5GA_TYPE);
         add(host, "vivo_ic_5g_mobiledata", Kind.MOBILE, 0, R.drawable.os_vivo_ic_5g_mobiledata, INSET_5G_TYPE);
         add(host, "vivo_ic_5g_mobiledata_combine", Kind.MOBILE, 0, R.drawable.os_vivo_ic_5g_mobiledata_combine, INSET_5G_TYPE);
         add(host, "vivo_no_sim_color", Kind.MOBILE, 0, R.drawable.os_vivo_signal_no_sim);
@@ -227,6 +257,7 @@ final class MaterialStatusIcons implements View.OnAttachStateChangeListener {
         binding.mapping = map;
         binding.id = id;
         binding.custom = selected != stock;
+        if (binding.custom && map.kind == Kind.MOBILE) HookReport.hit("移动信号图标");
         if (binding.displayed == null || binding.displayed.get() != selected)
             binding.displayed = new WeakReference<>(selected);
         return selected;
@@ -283,12 +314,14 @@ final class MaterialStatusIcons implements View.OnAttachStateChangeListener {
     private Drawable drawable(Mapping map, Drawable stock, Context host) {
         if (stock instanceof Animatable || stock != null && stock.getCurrent() instanceof Animatable) return stock;
         int id = replacementId(map);
-        if (id == INSET_TYPE || id == INSET_5G_TYPE) return insetType(stock, host.getResources(), id == INSET_5G_TYPE);
+        if (id == INSET_TYPE || id == INSET_5G_TYPE || id == INSET_5GA_TYPE)
+            return insetType(stock, host.getResources(), id != INSET_TYPE, id == INSET_5GA_TYPE);
         if (id != 0 && !triedResources) {
             triedResources = true;
             try {
                 resources = host.getPackageManager().getResourcesForApplication(BuildConfig.APPLICATION_ID);
             } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+                HookReport.failed("状态栏图标资源", e);
                 Log.w("OriginModifier", "Cannot load status icon artwork", e);
             }
         }
@@ -298,16 +331,17 @@ final class MaterialStatusIcons implements View.OnAttachStateChangeListener {
         return selected;
     }
 
-    static Drawable insetType(Drawable type, Resources res, boolean fiveG) {
+    static Drawable insetType(Drawable type, Resources res, boolean fiveG, boolean advanced) {
         if (type == null || type.getIntrinsicWidth() <= 0 || type.getIntrinsicHeight() <= 0) return type;
         float density = res.getDisplayMetrics().density;
         boolean longBadge = type.getIntrinsicWidth() > Math.round(8.4f * density);
         int left = longBadge ? 0 : Math.round(1.568f * density);
         int top = Math.round(1.0304f * density);
-        int width = Math.round(1.12f * (longBadge ? 8.4f * density : type.getIntrinsicWidth()));
-        int height = Math.max(1, Math.round(type.getIntrinsicHeight() * (width / (float) type.getIntrinsicWidth())));
-        // Preserve subpixel placement: 0.1dp would round to zero on the X200 Pro mini.
-        float lift = fiveG ? .1f * density : 0f;
+        float aspect = type.getIntrinsicWidth() / (float) type.getIntrinsicHeight();
+        int width = advanced ? Math.round(5f * density * aspect)
+                : Math.round(1.12f * (longBadge ? 8.4f * density : type.getIntrinsicWidth()));
+        int height = Math.max(1, Math.round(advanced ? 5f * density : width / aspect));
+        float lift = fiveG ? .3f * density : 0f;
         return new android.graphics.drawable.InsetDrawable(type, left, top, 0, 0) {
             @Override public int getIntrinsicWidth() { return left + width; }
             @Override public int getIntrinsicHeight() { return top + height; }

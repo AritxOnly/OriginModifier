@@ -6,12 +6,15 @@ import android.view.ViewParent;
 
 /** SystemUI owns these header views even when the control-center plugin hosts the split header. */
 final class StatusIconHosts {
+    private final int splitLeft, splitRight;
     private final int statusIcons, systemIcons, splitHeader, battery, splitBattery;
 
     StatusIconHosts(Resources resources) {
         statusIcons = id(resources, "statusIcons");
         systemIcons = id(resources, "system_icons");
         splitHeader = id(resources, "vivo_split_qs_status_icons_container");
+        splitLeft = id(resources, "vivo_split_qs_status_icons_left");
+        splitRight = id(resources, "vivo_split_qs_status_icons_right");
         battery = id(resources, "battery");
         splitBattery = id(resources, "vivo_split_qs_realbar_battery");
     }
@@ -23,7 +26,7 @@ final class StatusIconHosts {
     boolean containsIcon(View view) {
         for (ViewParent p = view.getParent(); p instanceof View ancestor; p = ancestor.getParent()) {
             int id = ancestor.getId();
-            if (splitHeader != 0 && id == splitHeader) return true;
+            if (id != 0 && (id == splitHeader || id == splitLeft || id == splitRight)) return true;
             if (statusIcons != 0 && id == statusIcons && ancestor.getParent() instanceof View host
                     && systemIcons != 0 && host.getId() == systemIcons) return true;
         }

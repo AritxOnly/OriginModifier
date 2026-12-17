@@ -19,6 +19,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 class OriginApp : Application(), XposedServiceHelper.OnServiceListener {
     companion object {
+        var diagnostics by mutableStateOf<SharedPreferences?>(null)
+            private set
         var scopeNames by mutableStateOf(emptySet<String>())
             private set
         var scoped by mutableStateOf(false)
@@ -33,26 +35,47 @@ class OriginApp : Application(), XposedServiceHelper.OnServiceListener {
     }
     override fun onServiceBind(service: XposedService) {
         val remote = service.getRemotePreferences("origin")
+        val reports = service.getRemotePreferences(HookReport.PREFS)
         val names = service.scope.toSet()
         val enabled = "com.android.systemui" in names
-        main.post { scopeNames = names; scoped = enabled; preferences = remote }
+        main.post { diagnostics = reports; scopeNames = names; scoped = enabled; preferences = remote }
     }
     override fun onServiceDied(service: XposedService) {
-        main.post { scopeNames = emptySet(); scoped = false; preferences = null }
+        main.post { diagnostics = null; scopeNames = emptySet(); scoped = false; preferences = null }
     }
 }
 
 @Composable
 internal fun DesktopCornerControls(prefs: SharedPreferences?) {
+    var modules by remember(prefs) { mutableStateOf(prefs?.getBoolean(DrawerModules.ENABLED, false) ?: false) }
+    SettingsSection(topLabel = "桌面抽屉") {
+        SettingsSwitchItem("LSPosed 模块页", "在桌面上滑后的「原子组件」右侧添加独立标签，可点击或左右滑动切换。",
+            modules, {
+                modules = it
+                prefs?.edit()?.putBoolean(DrawerModules.ENABLED, it)?.apply()
+            }, enabled = prefs != null)
+    }
     var unified by remember(prefs) {
         mutableStateOf(prefs?.getBoolean(DesktopRadiusSettings.ENABLED, false) ?: false)
     }
+    var systemIcons by remember(prefs) { mutableStateOf(prefs?.getBoolean(PackageIconShape.ENABLED, false) ?: false) }
+    var dockIcons by remember(prefs) { mutableStateOf(prefs?.getBoolean(DesktopRadiusSettings.DOCK_ICONS, false) ?: false) }
     var radiusDp by remember(prefs) { mutableFloatStateOf(DesktopRadiusSettings.readDp(prefs)) }
     SettingsSection(topLabel = "桌面圆角") {
         SettingsSwitchItem("统一桌面圆角", "在所选变形器档位，同步图标、文件夹封面、组件、快捷卡片和搜索框；最近任务和通知卡片也使用桌面图标",
             unified, {
                 unified = it
                 prefs?.edit()?.putBoolean(DesktopRadiusSettings.ENABLED, it)?.apply()
+            }, enabled = prefs != null)
+        SettingsSwitchItem("跟随 Dock 圆角", "从系统 Dock 外框和内边距计算图标圆角，应用于 Dock 图标、1×1 和 2×1 文件夹封面及文件夹内的应用图标。",
+            dockIcons, {
+                dockIcons = it
+                prefs?.edit()?.putBoolean(DesktopRadiusSettings.DOCK_ICONS, it)?.apply()
+            }, enabled = prefs != null)
+        SettingsSwitchItem("系统应用图标裁切", "按桌面图标圆角裁切系统接口返回的应用图标。将取图的应用加入 LSPosed 作用域，重启该应用后生效。",
+            systemIcons, {
+                systemIcons = it
+                prefs?.edit()?.putBoolean(PackageIconShape.ENABLED, it)?.apply()
             }, enabled = prefs != null)
         if (unified) SettingsSliderItemWithLabel(
             label = "统一半径", value = radiusDp, valueRange = 0f..DesktopRadiusSettings.MAX_DP,

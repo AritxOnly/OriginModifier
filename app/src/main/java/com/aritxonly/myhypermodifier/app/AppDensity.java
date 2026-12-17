@@ -99,32 +99,37 @@ final class AppDensity {
             trial.policy = load(prefs);
             module.hook(resolve).intercept(chain -> {
                 Object result = chain.proceed();
+                HookReport.hit("应用缩放配置回调");
                 var policy = trial.policy;
                 if (!policy.preset && policy.rules.isEmpty()) return result;
                 ApplicationInfo info = (ApplicationInfo) chain.getArg(1);
                 if (!eligible(info)) return result;
                 int percent = policy.percent(info.packageName);
-                if (percent != 100)
-                    apply((Configuration) chain.getArg(2), (Configuration) chain.getArg(3), percent);
+                if (percent != 100 && apply((Configuration) chain.getArg(2), (Configuration) chain.getArg(3), percent))
+                    HookReport.hit("写入应用缩放 DPI");
                 return result;
             });
+            HookReport.installed("应用缩放配置回调");
+            HookReport.installed("写入应用缩放 DPI");
             Log.i("OriginModifier", "Installed per-app density in system_server");
         } catch (ReflectiveOperationException | RuntimeException e) {
+            HookReport.failed("应用缩放配置回调", e);
             Log.w("OriginModifier", "OS7 density hook unavailable", e);
         }
     }
 
-    static void apply(Configuration parent, Configuration override, int percent) {
-        if (parent == null || override == null || parent == override) return;
+    static boolean apply(Configuration parent, Configuration override, int percent) {
+        if (parent == null || override == null || parent == override) return false;
         int base = override.densityDpi > 0 ? override.densityDpi : parent.densityDpi;
-        if (base <= 0 || base >= 0xfffe) return;
+        if (base <= 0 || base >= 0xfffe) return false;
         int target = Math.round(base * (percent / 100f));
-        if (base == target) return;
+        if (base == target) return false;
         float ratio = (float) base / target;
         override.screenWidthDp = scaled(override.screenWidthDp, parent.screenWidthDp, ratio);
         override.screenHeightDp = scaled(override.screenHeightDp, parent.screenHeightDp, ratio);
         override.smallestScreenWidthDp = scaled(override.smallestScreenWidthDp, parent.smallestScreenWidthDp, ratio);
         override.densityDpi = target;
+        return true;
     }
 
     private static int scaled(int override, int inherited, float ratio) {

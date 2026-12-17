@@ -24,6 +24,7 @@ final class DesktopIconMasks {
     private volatile Masks active;
     private final XposedModule module;
     private final ClassLoader loader;
+    final LauncherSymbols symbols;
     private boolean installed;
     private volatile boolean openScalingChecked;
     private Method smoothCorners;
@@ -35,9 +36,10 @@ final class DesktopIconMasks {
     private record Composition(Masks masks, boolean open) {}
     private final ThreadLocal<Composition> composing = new ThreadLocal<>();
 
-    DesktopIconMasks(XposedModule module, ClassLoader loader) {
+    DesktopIconMasks(XposedModule module, ClassLoader loader, LauncherSymbols symbols) {
         this.module = module;
         this.loader = loader;
+        this.symbols = symbols;
     }
 
     void setPercent(int percent) {
@@ -92,10 +94,11 @@ final class DesktopIconMasks {
             try {
                 float factor = curves.getField("a").getFloat(null);
                 if (Float.isFinite(factor) && factor > 0f) expansion = factor;
-            } catch (ReflectiveOperationException e) { Log.w(TAG, "Launcher corner expansion unavailable", e); }
+            } catch (ReflectiveOperationException e) { HookReport.warn("Launcher corner expansion unavailable", e); }
             install();
         } catch (ReflectiveOperationException | LinkageError ex) {
-            Log.w(TAG, "Launcher smooth icon contour unavailable", ex);
+            HookReport.failed("桌面图标合成", ex);
+            HookReport.warn("Launcher smooth icon contour unavailable", ex);
         }
     }
 
@@ -118,7 +121,7 @@ final class DesktopIconMasks {
         try {
             // Keep the original adapter for stock dimensions, morph animations and Launcher
             // versions that expose this entry point without the PD2419 mask compositor.
-            Method ratio = loader.loadClass("o3.b0").getDeclaredMethod("c",
+            Method ratio = loader.loadClass(symbols.name("o3.b0", "n3.b0")).getDeclaredMethod("c",
                     int.class, int.class, boolean.class, int.class, int.class);
             module.hook(ratio).intercept(chain -> {
                 Masks masks = activeMasks();
@@ -126,20 +129,21 @@ final class DesktopIconMasks {
                         || (int) chain.getArg(3) != 1 || (int) chain.getArg(4) != 1) return chain.proceed();
                 return masks.percent / 100f;
             });
-        } catch (ReflectiveOperationException ex) { Log.w(TAG, "Launcher icon ratio unavailable", ex); }
+        } catch (ReflectiveOperationException ex) { HookReport.warn("Launcher icon ratio unavailable", ex); }
 
         // The compositor is also called for folder previews and rectangular morph states.
         // Its recursive calls may target a different item on the same worker.
         try {
-            Class<?> appInfo = loader.loadClass("w3.c");
+            Class<?> appInfo = loader.loadClass(symbols.name("w3.c", "v3.c"));
             Class<?> item = loader.loadClass("com.bbk.launcher2.launcherCommon.mode.e");
-            Method compose = loader.loadClass("y3.b").getDeclaredMethod("r", Bitmap.class, int.class,
+            Method compose = loader.loadClass(symbols.name("y3.b", "x3.b")).getDeclaredMethod("r", Bitmap.class, int.class,
                     int.class, boolean.class, boolean.class, boolean.class, int.class, int.class, int.class,
                     String.class, String.class, boolean.class, boolean.class, int.class, item,
                     boolean.class, boolean.class, boolean.class, boolean.class, int.class);
             module.hook(compose).intercept(chain -> {
                 Masks masks = activeMasks();
                 if (masks == null) return chain.proceed();
+                HookReport.hit("桌面图标合成");
                 Composition previous = composing.get();
                 // MorphState 3 is 1x1. Layout 6 is Simple Launcher.
                 Object info = chain.getArg(14);
@@ -167,8 +171,10 @@ final class DesktopIconMasks {
                     else composing.set(previous);
                 }
             });
-        } catch (ReflectiveOperationException ex) {
-            Log.w(TAG, "Launcher app icon compositor unavailable", ex);
+            HookReport.installed("桌面图标合成");
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            HookReport.failed("桌面图标合成", ex);
+            HookReport.warn("Launcher app icon compositor unavailable", ex);
             return;
         }
         try {
@@ -185,11 +191,11 @@ final class DesktopIconMasks {
                 return chain.proceed(new Object[]{chain.getArg(0), chain.getArg(1), chain.getArg(2),
                         size, path});
             });
-        } catch (ReflectiveOperationException ex) { Log.w(TAG, "Launcher fill-cell mask unavailable", ex); }
+        } catch (ReflectiveOperationException ex) { HookReport.warn("Launcher fill-cell mask unavailable", ex); }
         try {
             // Serialized theme paths include asymmetric padding for labels. Cell layouts may return
             // a shared, cached circle here even when the radius adapter returned a different ratio.
-            Method vectorMask = loader.loadClass("y3.c").getDeclaredMethod("p1", loader.loadClass("t8.a"));
+            Method vectorMask = loader.loadClass(symbols.name("y3.c", "x3.c")).getDeclaredMethod("p1", loader.loadClass(symbols.name("t8.a", "s8.a")));
             module.hook(vectorMask).intercept(chain -> {
                 Path stock = (Path) chain.proceed();
                 Masks masks = activeMasks();
@@ -200,14 +206,14 @@ final class DesktopIconMasks {
                 Path path = masks.launcherPath(bounds.left, bounds.top, bounds.right, bounds.bottom);
                 return path == null ? stock : path;
             });
-        } catch (ReflectiveOperationException ex) { Log.w(TAG, "Launcher vector mask unavailable", ex); }
+        } catch (ReflectiveOperationException ex) { HookReport.warn("Launcher vector mask unavailable", ex); }
         try {
             // createGlobalThemeScaleBitmap reads the alpha template and a separate colored
             // backdrop. It draws the latter behind SRC_IN artwork, so both contours matter.
-            Method caller = loader.loadClass("y3.b").getDeclaredMethod("k", int.class, int.class, int.class,
+            Method caller = loader.loadClass(symbols.name("y3.b", "x3.b")).getDeclaredMethod("k", int.class, int.class, int.class,
                     int.class, int.class, boolean.class, Bitmap.class, Bitmap.class,
                     int.class, int.class, int.class, int.class, int.class);
-            Class<?> sources = loader.loadClass("y3.c");
+            Class<?> sources = loader.loadClass(symbols.name("y3.c", "x3.c"));
             Method themedMasks = sources.getDeclaredMethod("a0");
             Method themedBackdrops = sources.getDeclaredMethod("p");
             globalCompose = caller;
@@ -215,7 +221,7 @@ final class DesktopIconMasks {
             wrapTemplates(module, themedBackdrops, true);
             // Both getters are single field reads. Deoptimize only their one AOT caller.
             if (!module.deoptimize(caller)) Log.w(TAG, "Launcher PNG mask lookup may be inlined");
-        } catch (ReflectiveOperationException ex) { Log.w(TAG, "Launcher theme PNG masks unavailable", ex); }
+        } catch (ReflectiveOperationException ex) { HookReport.warn("Launcher theme PNG masks unavailable", ex); }
     }
 
     private boolean composing(Masks masks) {
@@ -238,7 +244,7 @@ final class DesktopIconMasks {
             });
             // y delegates to one static scaler. Its other caller k only runs for morphState != 3.
             if (!module.deoptimize(compose)) Log.w(TAG, "Launcher open icon scaling may be inlined");
-        } catch (ReflectiveOperationException ex) { Log.w(TAG, "Launcher open icon scaling unavailable", ex); }
+        } catch (ReflectiveOperationException ex) { HookReport.warn("Launcher open icon scaling unavailable", ex); }
         finally { openScalingChecked = true; }
     }
 
@@ -248,7 +254,7 @@ final class DesktopIconMasks {
 
     private void installTemplateScaling(Method globalCompose) {
         try {
-            Method scale = loader.loadClass("g4.l").getDeclaredMethod("c", Bitmap.class, int.class, int.class);
+            Method scale = loader.loadClass(symbols.name("g4.l", "f4.l")).getDeclaredMethod("c", Bitmap.class, int.class, int.class);
             module.hook(globalCompose).intercept(chain -> {
                 Masks masks = activeMasks();
                 if (masks == null || !masks.absolute() || !composing(masks)) return chain.proceed();
@@ -273,7 +279,7 @@ final class DesktopIconMasks {
                 return chain.proceed(new Object[]{custom, width, height});
             });
             scaledTemplatesInstalled = true;
-        } catch (ReflectiveOperationException e) { Log.w(TAG, "Launcher template scaler unavailable", e); }
+        } catch (ReflectiveOperationException e) { HookReport.warn("Launcher template scaler unavailable", e); }
     }
 
     private void wrapTemplates(XposedModule module, Method getter, boolean backdrop) {
@@ -407,7 +413,8 @@ final class DesktopIconMasks {
                     if (ex instanceof InvocationTargetException wrapper && wrapper.getCause() instanceof Error error
                             && !(error instanceof LinkageError)) throw error;
                     failed = true;
-                    Log.w(TAG, "Launcher smooth icon contour failed", ex);
+                    HookReport.failed("桌面图标合成", ex);
+                    HookReport.warn("Launcher smooth icon contour failed", ex);
                     return null;
                 }
                 if (path == null || path.isEmpty()) {

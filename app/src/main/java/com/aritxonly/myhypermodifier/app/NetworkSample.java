@@ -37,7 +37,7 @@ final class NetworkSample extends Drawable {
                     : color ? res.getDrawable(R.drawable.os_vivo_wifi_activity_inout, null).mutate()
                     : oem(res, host, "vivo_wifi_activity_inout", R.drawable.status_preview_vivo_wifi_activity_inout);
             activity.setTint(tint);
-            return new NetworkSample(body, null, activity, null, false, style == StatusIconConfig.Style.COLOR_REDRAW);
+            return new NetworkSample(body, null, activity, null, false, style == StatusIconConfig.Style.COLOR_REDRAW, 0);
         }
         Drawable type = color
                 ? res.getDrawable(weak ? R.drawable.os_vivo_ic_4g_mobiledata : R.drawable.os_vivo_ic_5g_mobiledata, null).mutate()
@@ -48,14 +48,15 @@ final class NetworkSample extends Drawable {
         Drawable out = color ? res.getDrawable(R.drawable.os_vivo_data_activity_out, null).mutate()
                 : oem(res, host, "vivo_data_activity_out", R.drawable.status_preview_vivo_data_activity_out);
         if (style == StatusIconConfig.Style.VIVO_REDRAW) {
-            type = MaterialStatusIcons.insetType(type, res, !weak);
+            type = MaterialStatusIcons.insetType(type, res, !weak, false);
             in = MobileRedrawActivity.wrap(res.getDrawable(R.drawable.redraw_vivo_data_activity_in, null).mutate(), res);
             out = MobileRedrawActivity.wrap(res.getDrawable(R.drawable.redraw_vivo_data_activity_out, null).mutate(), res);
         }
         type.setTint(tint);
         in.setTint(tint);
         out.setTint(tint);
-        return new NetworkSample(body, type, in, out, hideArrows, false);
+        return new NetworkSample(body, type, in, out, hideArrows, false,
+                style == StatusIconConfig.Style.VIVO_REDRAW ? MobileRedrawActivity.towardBars(res) : 0);
     }
 
     private static Drawable oem(Resources local, Resources host, String name, int fallback) {
@@ -66,7 +67,7 @@ final class NetworkSample extends Drawable {
         return local.getDrawable(fallback, null).mutate();
     }
 
-    private NetworkSample(Drawable body, Drawable type, Drawable in, Drawable out, boolean hideArrows, boolean positionWifiArrows) {
+    private NetworkSample(Drawable body, Drawable type, Drawable in, Drawable out, boolean hideArrows, boolean positionWifiArrows, int mobileArrowX) {
         int arrowsWidth = Math.max(in.getIntrinsicWidth(), out == null ? 0 : out.getIntrinsicWidth());
         int arrowsHeight = Math.max(in.getIntrinsicHeight(), out == null ? 0 : out.getIntrinsicHeight());
         // In mobile_group the activity frame precedes the bars. The type is anchored to
@@ -75,8 +76,8 @@ final class NetworkSample extends Drawable {
             width = Math.max(type.getIntrinsicWidth(), arrowsWidth + body.getIntrinsicWidth());
             height = Math.max(type.getIntrinsicHeight(), Math.max(arrowsHeight, body.getIntrinsicHeight()));
             position(type, 0, 0);
-            position(in, 0, height - arrowsHeight);
-            position(out, 0, height - arrowsHeight);
+            position(in, mobileArrowX, height - arrowsHeight);
+            position(out, mobileArrowX, height - arrowsHeight);
             position(body, arrowsWidth, height - body.getIntrinsicHeight());
             layers = hideArrows ? new Drawable[]{type, body} : new Drawable[]{type, in, out, body};
         } else {

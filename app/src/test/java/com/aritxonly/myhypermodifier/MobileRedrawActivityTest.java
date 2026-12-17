@@ -46,7 +46,7 @@ public class MobileRedrawActivityTest {
         assertEquals(92, original.getAlpha());
     }
 
-    @Test public void widenedSignalLeavesSpaceForTheLongOemNetworkTypeWithArrowsHidden() {
+    @Test @Config(qualifiers = "520dpi") public void widenedSignalLeavesSpaceForTheLongOemNetworkTypeWithArrowsHidden() {
         assertSignalClearance(R.drawable.redraw_vivo_signal_strength_4, 17.64f, 14.28f, 11.663f, 4.5f);
         assertSignalClearance(R.drawable.redraw_vivo_signal_strength_4_combine, 16.52f, 15.008f, 12.65f, 4.6f);
     }
@@ -61,10 +61,16 @@ public class MobileRedrawActivityTest {
         Drawable badge = new android.graphics.drawable.ShapeDrawable();
         ((android.graphics.drawable.ShapeDrawable) badge).setIntrinsicWidth(Math.round(badgeWidth * density));
         ((android.graphics.drawable.ShapeDrawable) badge).setIntrinsicHeight(Math.round(badgeHeight * density));
-        Drawable positioned = MaterialStatusIcons.insetType(badge, res, true);
+        Drawable positioned = MaterialStatusIcons.insetType(badge, res, true, true);
         int right = positioned.getIntrinsicWidth(), bottom = positioned.getIntrinsicHeight();
-        for (int y = 0; y < bottom; y++) {
-            for (int x = 0; x < right; x++) assertEquals(0, Color.alpha(bars.getPixel(x, y)));
+        int targetHeight = Math.round(5f * density);
+        assertEquals(targetHeight + Math.round(1.0304f * density), bottom);
+        assertEquals(targetHeight * badgeWidth / badgeHeight, right, 2f);
+        // The OEM row stays end-aligned within its reserved width when arrows disappear.
+        int rowWidth = Math.round(3.36f * density) + Math.round(17.64f * density);
+        int barOffset = rowWidth - bars.getWidth();
+        for (int y = 0; y < bottom - Math.round(.3f * density); y++) {
+            for (int x = 0; x < right - barOffset; x++) assertEquals(0, Color.alpha(bars.getPixel(x, y)));
         }
     }
 }

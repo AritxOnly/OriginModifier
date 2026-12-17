@@ -40,7 +40,7 @@ final class StatusIconGeometry implements View.OnAttachStateChangeListener, View
                 return result;
             });
         } catch (ReflectiveOperationException e) {
-            Log.w("OriginModifier", "Status icon geometry unavailable for " + name, e);
+            HookReport.warn("Status icon geometry unavailable for " + name, e);
         }
     }
 

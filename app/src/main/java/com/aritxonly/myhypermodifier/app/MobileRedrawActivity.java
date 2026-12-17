@@ -16,6 +16,10 @@ final class MobileRedrawActivity extends InsetDrawable {
         super(arrow, 0, 0, 0, bottom);
     }
 
+    static int towardBars(Resources resources) {
+        return Math.round(.5f * resources.getDisplayMetrics().density);
+    }
+
     private static int offset(Resources resources) {
         return Math.round(BOTTOM_INSET_DP * resources.getDisplayMetrics().density);
     }
@@ -24,6 +28,7 @@ final class MobileRedrawActivity extends InsetDrawable {
     static final class Position extends WeakReference<View> implements View.OnLayoutChangeListener {
         private boolean enabled, owned;
         private int stock, applied;
+        private float originalX, appliedX;
 
         private final WeakReference<LinearLayout> signalRow;
         private int originalWidth, appliedWidth, originalGravity, appliedGravity;
@@ -61,6 +66,10 @@ final class MobileRedrawActivity extends InsetDrawable {
             if (row != null) reserveSignalSlot(row);
             if (!(container.getLayoutParams() instanceof LinearLayout.LayoutParams params)) return;
             if (!owned || params.bottomMargin != applied) stock = params.bottomMargin;
+            float x = container.getTranslationX();
+            if (!owned || x != appliedX) originalX = x;
+            appliedX = originalX + (enabled ? towardBars(container.getResources()) : 0);
+            if (x != appliedX) container.setTranslationX(appliedX);
             owned = enabled;
             applied = stock + (enabled ? offset(container.getResources()) : 0);
             if (params.bottomMargin != applied) {

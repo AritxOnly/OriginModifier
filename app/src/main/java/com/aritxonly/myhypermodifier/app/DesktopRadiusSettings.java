@@ -7,6 +7,7 @@ record DesktopRadiusSettings(float unifiedDp, int iconPercent, int folderDp, int
                              int searchDp, int menuDp) {
     static final String ENABLED = "desktop_unified_enabled";
     static final String RADIUS_DP = "desktop_unified_radius_dp";
+    static final String DOCK_ICONS = "desktop_dock_icon_corners";
     private static final String LEGACY_FRACTION = "desktop_unified_fraction";
     static final float MAX_DP = 32f;
     // Version 0.3.20 used half the stock 28dp workspace search bar as its maximum.
@@ -47,5 +48,14 @@ record DesktopRadiusSettings(float unifiedDp, int iconPercent, int folderDp, int
 
     boolean iconChangedFrom(DesktopRadiusSettings previous) {
         return unifiedDp != previous.unifiedDp || iconPercent != previous.iconPercent;
+    }
+
+    SmallFolderShape folderCover(float dockPx, float density) {
+        if (dockPx >= 0) return new SmallFolderShape(dockPx, -1, true);
+        float unified = radiusPx(density);
+        if (unified >= 0) return new SmallFolderShape(unified, -1, false);
+        if (folderDp >= 0 && density > 0) return new SmallFolderShape(folderDp * density, -1, false);
+        if (iconPercent >= 0) return new SmallFolderShape(-1f, iconPercent, false);
+        return SmallFolderShape.STOCK;
     }
 }

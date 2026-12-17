@@ -10,8 +10,8 @@ android {
         applicationId = "com.aritxonly.originmodifier"
         minSdk = 33
         targetSdk = 35
-        versionCode = 44
-        versionName = "0.4.15"
+        versionCode = 51
+        versionName = "0.4.22"
     }
 
     buildTypes {

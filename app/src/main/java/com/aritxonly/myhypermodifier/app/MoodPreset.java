@@ -32,7 +32,7 @@ final class MoodPreset {
             Application app = (Application) Class.forName("android.app.ActivityThread")
                     .getMethod("currentApplication").invoke(null);
             if (app != null) attach(app, main, update, onAttach);
-        } catch (ReflectiveOperationException ex) { Log.w("OriginModifier", "MoodCube selector unavailable", ex); }
+        } catch (ReflectiveOperationException ex) { HookReport.warn("MoodCube selector unavailable", ex); }
     }
     private void attach(Application app, Handler main, Runnable update, java.util.function.Consumer<Application> onAttach) {
         if (attached) return;
@@ -60,6 +60,6 @@ final class MoodPreset {
                 int px = Math.round(dp * android.content.res.Resources.getSystem().getDisplayMetrics().density);
                 return chain.proceed(new Object[]{level, px});
             });
-        } catch (ReflectiveOperationException ex) { Log.w("OriginModifier", "System fillet writer unavailable", ex); }
+        } catch (ReflectiveOperationException ex) { HookReport.warn("System fillet writer unavailable", ex); }
     }
 }

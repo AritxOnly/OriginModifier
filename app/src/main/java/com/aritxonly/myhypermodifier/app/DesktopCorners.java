@@ -19,6 +19,7 @@ final class DesktopCorners {
     private static final int FOLDER = 1, WIDGET = 2, SEARCH = 3, MENU = 4, COVER = 5;
     private final XposedModule module;
     private final ClassLoader loader;
+    private final LauncherSymbols symbols;
     private final SharedPreferences prefs;
     private final MoodPreset preset = new MoodPreset();
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -27,10 +28,16 @@ final class DesktopCorners {
     private volatile float unifiedPx = -1f;
     private volatile Resources launcherResources;
     private volatile boolean overrideDimensions;
-    private final SharedLauncherIcons sharedIcons;
+    final SharedLauncherIcons sharedIcons;
     private final DesktopIconMasks iconMasks;
     private final LauncherSearchCorners search;
     private final LauncherSurfaceCorners surfaces;
+    private final LauncherDockGeometry dockGeometry;
+    private final DockIconRenderer dockIcons;
+    private final FolderPreviewIcons folderPreviews;
+    private float dockRadiusPx = -1f;
+    private SmallFolderShape folderCover = SmallFolderShape.STOCK;
+    private boolean iconRenderersInstalled;
     private Field managerInstance;
     private Method notifyIcons, currentStyle, changeIconStyle;
     private final Runnable update = this::refresh;
@@ -41,26 +48,31 @@ final class DesktopCorners {
     };
 
     DesktopCorners(XposedModule module, ClassLoader loader, SharedPreferences prefs) {
-        this.module = module; this.loader = loader; this.prefs = prefs;
+        this.module = module; this.loader = loader;
+        this.symbols = LauncherSymbols.resolve(loader);
+        this.prefs = prefs;
         sharedIcons = new SharedLauncherIcons(module, loader);
-        iconMasks = new DesktopIconMasks(module, loader);
+        iconMasks = new DesktopIconMasks(module, loader, symbols);
         search = new LauncherSearchCorners(module, loader, iconMasks);
         surfaces = new LauncherSurfaceCorners(module, loader, iconMasks);
+        dockGeometry = new LauncherDockGeometry(module, loader, this::updateDockRadius);
+        folderPreviews = new FolderPreviewIcons(module, loader);
+        dockIcons = new DockIconRenderer(module, loader, dockGeometry, folderPreviews);
     }
     void install() {
         try {
-            Class<?> type = loader.loadClass("v9.h");
+            Class<?> type = loader.loadClass(symbols.name("v9.h", "u9.h"));
             // z1() constructs the singleton. Read its published instance only after Launcher owns it.
-            managerInstance = type.getDeclaredField("d0");
+            managerInstance = type.getDeclaredField(symbols.name("d0", "m0"));
             managerInstance.setAccessible(true);
-            notifyIcons = type.getDeclaredMethod("t0", int.class);
+            notifyIcons = type.getDeclaredMethod(symbols.name("t0", "L0"), int.class);
             notifyIcons.setAccessible(true);
             // MoodCube's corner notification also invalidates cached app artwork on the
             // launcher's icon worker before rebinding the workspace.
-            currentStyle = type.getDeclaredMethod("w1");
-            changeIconStyle = type.getDeclaredMethod("X1", int.class, currentStyle.getReturnType(),
+            currentStyle = type.getDeclaredMethod(symbols.name("w1", "O1"));
+            changeIconStyle = type.getDeclaredMethod(symbols.name("X1", "p2"), int.class, currentStyle.getReturnType(),
                     int.class, String.class);
-        } catch (ReflectiveOperationException e) { Log.w("OriginModifier","Launcher refresh",e); }
+        } catch (ReflectiveOperationException e) { HookReport.warn("Launcher refresh", e); }
         radius("folder.OriginFolderIconBlurView","getIconRadius",FOLDER);
         radius("widget.LauncherAppWidgetViewMain","getRadius",WIDGET);
         radius("widget.quickcard.LauncherQuickCardContainerView","getRadius",WIDGET);
@@ -81,6 +93,7 @@ final class DesktopCorners {
         }
         surfaces.install();
         search.install();
+        dockGeometry.install();
         prefs.registerOnSharedPreferenceChangeListener(listener);
         preset.observe(module, main, update, this::init);
         refresh();
@@ -109,7 +122,10 @@ final class DesktopCorners {
                 float px = unifiedPx;
                 // Widget getters already contain the launcher's scale-adjusted local radius.
                 if (px >= 0f && group == WIDGET) return chain.proceed();
-                if (px >= 0f) return group == FOLDER ? surfaces.blurRadius((View) chain.getThisObject(), px) : px;
+                if (group == FOLDER) {
+                    float cover = surfaces.blurRadius((View) chain.getThisObject(), px);
+                    if (cover >= 0) return cover;
+                }
                 int dp = legacyDp(group);
                 Resources resources = launcherResources;
                 if (dp < 0 || resources == null) return chain.proceed();
@@ -134,10 +150,7 @@ final class DesktopCorners {
         launcherResources = resources; // Publish the completed ID table to resource readers.
         app.registerComponentCallbacks(new ComponentCallbacks() {
             @Override public void onConfigurationChanged(Configuration configuration) {
-                DesktopRadiusSettings current = values;
-                if (current.unifiedDp() >= 0f && current.radiusPx(resources.getDisplayMetrics().density) != unifiedPx) {
-                    scheduleRefresh();
-                }
+                scheduleRefresh();
             }
             @Override public void onLowMemory() {}
         });
@@ -151,7 +164,8 @@ final class DesktopCorners {
     }
     private void refresh() {
         DesktopRadiusSettings previous = values;
-        DesktopRadiusSettings next = DesktopRadiusSettings.read(prefs, preset.active(prefs));
+        boolean active = preset.active(prefs);
+        DesktopRadiusSettings next = DesktopRadiusSettings.read(prefs, active);
         Resources resources = launcherResources;
         if (next.unifiedDp() >= 0f && resources != null && !iconMasks.unifiedAvailable()) {
             next = DesktopRadiusSettings.independent(prefs);
@@ -159,7 +173,15 @@ final class DesktopCorners {
         float px = next.unifiedDp() >= 0f && resources != null
                 ? next.radiusPx(resources.getDisplayMetrics().density) : -1f;
         boolean geometryChanged = px != unifiedPx;
-        if (!geometryChanged && next.equals(previous)) return;
+        boolean followDock = active && prefs.getBoolean(DesktopRadiusSettings.DOCK_ICONS, false);
+        if (!iconRenderersInstalled && (followDock || px >= 0 || next.iconPercent() >= 0)) {
+            iconRenderersInstalled = true;
+            dockIcons.install();
+            folderPreviews.install();
+        }
+        // Disabling measurement can synchronously publish -1. Apply that transition once below.
+        if (!followDock) dockRadiusPx = -1f;
+        dockGeometry.setEnabled(followDock);
         boolean iconChanged = geometryChanged || next.iconChangedFrom(previous);
         boolean repaint = iconChanged || next.folderDp() != previous.folderDp()
                 || next.widgetDp() != previous.widgetDp();
@@ -172,11 +194,16 @@ final class DesktopCorners {
         unifiedPx = px;
         overrideDimensions = next.folderDp() >= 0 || next.widgetDp() >= 0
                 || next.searchDp() >= 0 || next.menuDp() >= 0;
+        boolean coverChanged = updateFolderAndDockIcons();
         if (geometryChanged) {
             surfaces.update(px);
             search.update(px);
         }
-        if (!repaint || launcherResources == null || managerInstance == null || notifyIcons == null) return;
+        if (repaint || coverChanged) refreshLauncherIcons(iconChanged);
+    }
+
+    private void refreshLauncherIcons(boolean iconChanged) {
+        if (launcherResources == null || managerInstance == null || notifyIcons == null) return;
         try {
             Object target = managerInstance.get(null);
             if (target == null) return;
@@ -185,6 +212,26 @@ final class DesktopCorners {
             } else {
                 notifyIcons.invoke(target, 0);
             }
-        } catch (ReflectiveOperationException e) { Log.w("OriginModifier","Refreshing desktop corners",e); }
+        } catch (ReflectiveOperationException e) { HookReport.warn("Refreshing desktop corners", e); }
+    }
+
+    private void updateDockRadius(float px) {
+        if (dockRadiusPx == px) return;
+        dockRadiusPx = px;
+        if (updateFolderAndDockIcons()) refreshLauncherIcons(false);
+    }
+
+    private boolean updateFolderAndDockIcons() {
+        if (iconRenderersInstalled) {
+            dockIcons.update(dockRadiusPx, unifiedPx, values.iconPercent());
+            folderPreviews.update(dockRadiusPx, unifiedPx, values.iconPercent());
+        }
+        Resources resources = launcherResources;
+        float density = resources == null ? 0f : resources.getDisplayMetrics().density;
+        var next = values.folderCover(dockRadiusPx, density);
+        if (next.equals(folderCover)) return false;
+        folderCover = next;
+        surfaces.updateSmallFolder(next);
+        return true;
     }
 }

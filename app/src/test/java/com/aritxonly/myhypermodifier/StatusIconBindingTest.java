@@ -33,10 +33,16 @@ public class StatusIconBindingTest {
 
     class HostImage extends ImageView {
         Drawable original;
+        int redrawRequests;
+        @Override public void invalidateDrawable(Drawable who) {
+            if (who == getDrawable()) redrawRequests++;
+            super.invalidateDrawable(who);
+        }
         HostImage(Context ctx) { super(ctx); }
         @Override public void setImageResource(int id) {
             // Simulate the OEM setter loading the original first, followed by the real hook.
-            original = id == 0 ? null : id == R.drawable.os_vivo_ic_5g_mobiledata
+            original = id == R.drawable.os_vivo_ic_4g_mobiledata ? getContext().getDrawable(R.drawable.status_preview_vivo_ic_4g_mobiledata)
+                    : id == 0 ? null : id == R.drawable.os_vivo_ic_5g_mobiledata
                     ? getContext().getDrawable(R.drawable.status_preview_vivo_ic_5g_mobiledata) : new ColorDrawable(Color.RED);
             setImageDrawable(original);
             hooks.onImageResource(this, id);
@@ -49,6 +55,8 @@ public class StatusIconBindingTest {
             @Override public int getIdentifier(String name, String type, String pkg) {
                 if (!"com.android.systemui".equals(pkg)) return super.getIdentifier(name, type, pkg);
                 return switch (name) {
+                    case "vivo_split_qs_status_icons_left" -> 0x123478;
+                    case "vivo_split_qs_status_icons_right" -> 0x123479;
                     case "vivo_split_qs_status_icons_container" -> splitHeaderId;
                     case "vivo_split_qs_realbar_battery" -> splitBatteryId;
                     case "system_icons" -> hostId;
@@ -61,6 +69,7 @@ public class StatusIconBindingTest {
                     case "vivo_signal_strength_4_combine" -> R.drawable.vivo_signal_strength_4_combine;
                     case "vivo_deputy_merge_wifi_signal_2" -> R.drawable.os_vivo_deputy_merge_wifi_signal_2;
                     case "vivo_double_wifi_signal_2" -> R.drawable.os_vivo_double_wifi_signal_2;
+                    case "vivo_ic_4g_mobiledata" -> R.drawable.os_vivo_ic_4g_mobiledata;
                     case "vivo_ic_5g_mobiledata" -> R.drawable.os_vivo_ic_5g_mobiledata;
                     case "vivo_wifi_activity_in" -> R.drawable.os_vivo_wifi_activity_in;
                     default -> 0;
@@ -71,6 +80,20 @@ public class StatusIconBindingTest {
             @Override public String getPackageName() { return "com.android.systemui"; }
             @Override public Resources getResources() { return hostRes; }
         };
+    }
+
+    @Test public void splitHeaderColumnsAcceptSignalsWithoutTheLegacyWrapper() {
+        Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
+        Context context = sysUiContext(activity);
+        StatusIconHosts hosts = new StatusIconHosts(context.getResources());
+        FrameLayout column = new FrameLayout(context);
+        HostImage signal = new HostImage(context);
+        column.addView(signal);
+        assertFalse(hosts.containsIcon(signal));
+        for (String name : new String[]{"vivo_split_qs_status_icons_left", "vivo_split_qs_status_icons_right"}) {
+            column.setId(context.getResources().getIdentifier(name, "id", "com.android.systemui"));
+            assertTrue(hosts.containsIcon(signal));
+        }
     }
 
     @Test public void preboundImageIsStyledOnlyInStatusBarRestoresOnDetachAndRebindsAfterReturning() {
@@ -226,6 +249,36 @@ public class StatusIconBindingTest {
         assertSame(signal.original, signal.getDrawable());
         hooks.setStyles(Style.SYSTEM, Style.SYSTEM, Style.SYSTEM);
         assertSame(wireless.original, wireless.getDrawable());
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void redrawNetworkBadgesInvalidateTheHostOnEveryTintChange() {
+        Activity a = Robolectric.buildActivity(Activity.class).setup().get();
+        FrameLayout host = new FrameLayout(a), group = new FrameLayout(a);
+        host.setId(hostId);
+        group.setId(groupId);
+        host.addView(group);
+        a.setContentView(host);
+        HostImage badge = new HostImage(sysUiContext(a));
+        group.addView(badge);
+        hooks.setStyles(Style.SYSTEM, Style.VIVO_REDRAW, Style.SYSTEM);
+        for (int id : new int[]{R.drawable.os_vivo_ic_4g_mobiledata, R.drawable.os_vivo_ic_5g_mobiledata}) {
+            badge.setImageTintList(null);
+            badge.setImageResource(id);
+            assertSame(badge.getDrawable(), badge.original.getCallback());
+            for (int color : new int[]{Color.BLACK, Color.WHITE, Color.BLACK}) {
+                badge.redrawRequests = 0;
+                badge.setImageTintList(android.content.res.ColorStateList.valueOf(color));
+                assertTrue("Tint change must invalidate the attached badge", badge.redrawRequests > 0);
+                Bitmap bitmap = render(badge.getDrawable());
+                int[] pixels = new int[bitmap.getWidth() * bitmap.getHeight()];
+                bitmap.getPixels(pixels, 0, bitmap.getWidth(), 0, 0, bitmap.getWidth(), bitmap.getHeight());
+                assertTrue(java.util.Arrays.stream(pixels).anyMatch(pixel -> pixel == color));
+            }
+        }
+        hooks.setStyles(Style.SYSTEM, Style.SYSTEM, Style.SYSTEM);
+        assertSame(badge.original, badge.getDrawable());
+        assertSame(badge, badge.original.getCallback());
     }
 
     private static void assertResource(Activity activity, HostImage image, int id, int moduleDrawable) {

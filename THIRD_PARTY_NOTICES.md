@@ -37,3 +37,7 @@ licensed under Apache-2.0. This attribution describes a design reference;
 our material recipes, sampling adapters and host integrations are maintained locally.
 The Apache-2.0 license text is bundled in
 `app/src/main/assets/licenses/AndroidLiquidGlass-Apache-2.0.txt`.
+
+## CSEntry
+
+OriginModifier 的桌面抽屉模块页移植自 CSEntry，感谢原作者酷安 @科林斯家族一代目。

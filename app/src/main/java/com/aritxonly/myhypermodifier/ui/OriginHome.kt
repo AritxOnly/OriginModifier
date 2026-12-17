@@ -335,7 +335,7 @@ fun OriginSettings(detail: String? = null, close: () -> Unit = {}) {
                             onTabSelected = { section = it; prefs.edit().putInt("home_section", it).apply() },
                             modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp))
                     } else if (detail != null) SmallTopAppBar(detail, Color.Transparent, MiuixTheme.colorScheme.onSurface,
-                        navigationIcon = { BackIconButton(close) }, actions = { if (detail != "捐赠") RestartScopeTopBarButton(restart) })
+                        navigationIcon = { BackIconButton(close) }, actions = { if (detail != "捐赠" && detail != "默认助理") RestartScopeTopBarButton(restart) })
                     else if (wide) TopAppBar(title = "关于", color = Color.Transparent, actions = { RestartScopeTopBarButton(restart) })
                     else Spacer(Modifier.fillMaxWidth().height(88.dp))
                 },
@@ -369,6 +369,7 @@ fun OriginSettings(detail: String? = null, close: () -> Unit = {}) {
                             "底栏柔光玻璃参数调节" -> OriginGlassSettings()
                             "Font Scales" -> FontScalePage(remote, scoped)
                             "系统桌面" -> DesktopCornerControls(remote)
+                            "默认助理" -> AssistantSettings(remote)
                             "变形器与桌面" -> {
                                 var selected by remember(remote) { mutableIntStateOf(remote?.getInt("bound_level", -1) ?: -1) }
                                 SettingsSection(topLabel = "桌面、卡片和通知圆角生效的档位") {
@@ -398,7 +399,9 @@ fun OriginSettings(detail: String? = null, close: () -> Unit = {}) {
                                 OriginControl(remote, "qs_volume", "音量条", 48, 24)
                                 OriginControl(remote, "notification", "通知卡片", 48, 24)
                             }
+                            "Hook 诊断" -> HookDiagnosticsPage()
                             "兼容与恢复" -> SettingsSection {
+                                NavigationSettingItem("Hook 诊断", "查看目标进程和注入点", onClick = { open("Hook 诊断") })
                                 SettingItem(health.title, health.summary)
                                 OriginApp.scopeNames.sorted().forEach { SettingItem(it, "已加入作用域") }
                             }
@@ -449,6 +452,8 @@ private fun OriginDashboard(padding: PaddingValues, scroll: ScrollState, section
         } else {
             ModuleStatusHero(health) { open("兼容与恢复") }
             SettingsSection {
+                NavigationSettingItem("Hook 诊断", "检查注入、回调和失败原因", onClick = { open("Hook 诊断") })
+                NavigationSettingItem("默认助理", "用 Gemini 接管蓝心小 V 的唤起手势", onClick = { open("默认助理") })
                 NavigationSettingItem("变形器与桌面", "档位绑定、系统公共圆角", onClick = { open("变形器与桌面") })
             }
             SettingsSection {
@@ -523,6 +528,7 @@ private fun OriginAbout(padding: PaddingValues, onScroll: (Float) -> Unit, open:
         }
         SettingsSection(topLabel = "关于与致谢", containerAlpha = 0.5f + progress * 0.5f) {
             AuthorRow("AritxOnly", "authors/aritxonly.jpg", "https://github.com/AritxOnly")
+            SettingItem("酷安 @科林斯家族一代目", "感谢 CSEntry 原作者提供桌面抽屉模块入口")
         }
     }
     val moduleContent: @Composable () -> Unit = {

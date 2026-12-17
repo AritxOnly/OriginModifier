@@ -66,4 +66,20 @@ public class DesktopRadiusSettingsTest {
         prefs.edit().putFloat(DesktopRadiusSettings.RADIUS_DP, 31.125f).commit();
         assertEquals(31.125f, DesktopRadiusSettings.readDp(prefs), 0f);
     }
+
+    @Test public void smallFolderUsesMeasuredDockThenTheActiveDesktopSettings() {
+        prefs.edit().putInt("desktop_folder", 14).putInt("desktop_icon", 32).commit();
+        var settings = DesktopRadiusSettings.read(prefs, true);
+        assertEquals(new SmallFolderShape(0f, -1, true), settings.folderCover(0f, 3f));
+        assertEquals(new SmallFolderShape(42f, -1, false), settings.folderCover(-1f, 3f));
+        prefs.edit().remove("desktop_folder").commit();
+        assertEquals(new SmallFolderShape(-1f, 32, false),
+                DesktopRadiusSettings.read(prefs, true).folderCover(-1f, 3f));
+        prefs.edit().putBoolean(DesktopRadiusSettings.ENABLED, true)
+                .putFloat(DesktopRadiusSettings.RADIUS_DP, 6.5f).commit();
+        assertEquals(new SmallFolderShape(19.5f, -1, false),
+                DesktopRadiusSettings.read(prefs, true).folderCover(-1f, 3f));
+        assertEquals(SmallFolderShape.STOCK,
+                DesktopRadiusSettings.read(prefs, false).folderCover(-1f, 3f));
+    }
 }

@@ -26,15 +26,21 @@ final class WidgetCorners {
             module.hook(dispatch).intercept(chain -> {
                 Object target = chain.getThisObject();
                 Object area = music ? chain.getArg(0) : null;
-                if (music && (!(area instanceof Enum) || !((Enum<?>) area).name().startsWith("QS_")))
+                if (music && (!(area instanceof Enum<?> zone) ||
+                        !(zone.name().startsWith("QS_") || zone.name().equals("NOTIFICATION"))))
                     return chain.proceed();
+                if (music) HookReport.hit("音乐卡圆角");
                 int stock = (Integer) chain.getArg(music ? 1 : 0);
                 original.computeIfAbsent(target, unused -> new HashMap<>()).put(area, stock);
                 if (radius < 0) return chain.proceed();
                 int px = Math.round(radius * Resources.getSystem().getDisplayMetrics().density);
                 return chain.proceed(music ? new Object[]{area, px} : new Object[]{px});
             });
-        } catch (ReflectiveOperationException e) { Log.w("OriginModifier", name, e); }
+            if (music) HookReport.installed("音乐卡圆角");
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            if (music) HookReport.failed("音乐卡圆角", e);
+            Log.w("OriginModifier", name, e);
+        }
     }
     void update(int dp) {
         if (radius == dp) return;

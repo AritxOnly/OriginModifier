@@ -73,7 +73,7 @@ final class LauncherSearchCorners {
                 view.invalidate();
                 return result;
             });
-            Method material = loader.loadClass("d9.c").getDeclaredMethod("G", View.class, float.class);
+            Method material = loader.loadClass(masks.symbols.name("d9.c", "c9.d")).getDeclaredMethod("G", View.class, float.class);
             module.hook(material).intercept(chain -> {
                 if (radius < 0f || !bg.isInstance(chain.getArg(0))) return chain.proceed();
                 View view = (View) chain.getArg(0);
@@ -89,7 +89,7 @@ final class LauncherSearchCorners {
                 return result;
             });
         } catch (ReflectiveOperationException | LinkageError e) {
-            Log.w("OriginModifier", "Workspace search geometry unavailable", e);
+            HookReport.warn("Workspace search geometry unavailable", e);
         }
     }
 
@@ -153,7 +153,7 @@ final class LauncherSearchCorners {
                 if (radiusPx >= 0f && saved != null && localRadius(bg) == saved.applied) continue;
                 refresh(host, bg);
             } catch (IllegalAccessException e) {
-                Log.w("OriginModifier", "Reading workspace search background", e);
+                HookReport.warn("Reading workspace search background", e);
             }
         }
     }
@@ -163,7 +163,7 @@ final class LauncherSearchCorners {
             rebuild.invoke(host);
             updateTouch(bg, radius < 0f ? stockHeight(bg.getResources()) / 2f : localRadius(bg));
         } catch (ReflectiveOperationException e) {
-            Log.w("OriginModifier", "Refreshing workspace search corners", e);
+            HookReport.warn("Refreshing workspace search corners", e);
         }
     }
 

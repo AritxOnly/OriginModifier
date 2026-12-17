@@ -10,6 +10,7 @@ import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
+import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.BitmapDrawable;
@@ -48,6 +49,7 @@ final class SharedLauncherIcons {
     private final HashMap<Key, ResultReceiver> pending = new HashMap<>();
     private final XposedModule module;
     private final ClassLoader loader;
+    private LauncherSymbols symbols;
     private Application app;
     private Method cacheInstance, cachedIcon;
     private ExecutorService worker;
@@ -147,9 +149,10 @@ final class SharedLauncherIcons {
     }
 
     void launcher(Application application) {
+        symbols = LauncherSymbols.resolve(loader);
         app = application;
         try {
-            Class<?> cache = loader.loadClass("v3.f");
+            Class<?> cache = loader.loadClass(symbols.name("v3.f", "u3.f"));
             cacheInstance = cache.getMethod("X");
             cachedIcon = cache.getMethod("H", ComponentName.class);
             // No thread is started until the first request. Launcher owns this cache and its disk fallback.
@@ -175,11 +178,11 @@ final class SharedLauncherIcons {
     private void captureBoundArt() throws ReflectiveOperationException {
         Class<?> view = loader.loadClass("com.bbk.launcher2.icon.ItemIcon");
         Class<?> item = loader.loadClass("com.bbk.launcher2.launcherCommon.mode.e");
-        Class<?> appInfo = loader.loadClass("w3.c");
-        Method info = view.getMethod("getInfo"), bound = view.getMethod("getIcon"), user = item.getMethod("M2");
-        Method handle = user.getReturnType().getMethod("b"), component = item.getMethod("N2");
-        Method spanX = item.getMethod("w9"), spanY = item.getMethod("l9"), container = item.getMethod("a");
-        module.hook(view.getMethod("h8", Drawable.class, item)).intercept(chain -> {
+        Class<?> appInfo = loader.loadClass(symbols.name("w3.c", "v3.c"));
+        Method info = view.getMethod("getInfo"), bound = view.getMethod("getIcon"), user = item.getMethod(symbols.name("M2", "N2"));
+        Method handle = user.getReturnType().getMethod("b"), component = item.getMethod(symbols.name("N2", "O2"));
+        Method spanX = item.getMethod(symbols.name("w9", "A9")), spanY = item.getMethod(symbols.name("l9", "p9")), container = item.getMethod(symbols.name("a", "b"));
+        module.hook(view.getMethod(symbols.name("h8", "i8"), Drawable.class, item)).intercept(chain -> {
             Object result = chain.proceed();
             if (style == Style.OFF || !(bound.invoke(chain.getThisObject()) instanceof BitmapDrawable d)) return result;
             Object model = info.invoke(chain.getThisObject());
@@ -307,6 +310,35 @@ final class SharedLauncherIcons {
         } catch (ReflectiveOperationException | LinkageError e) { Log.w(TAG, "Notification header icon unavailable", e); }
     }
 
+    ImageView drawerIcon(Context context, String pkg, Drawable original) {
+        ImageView view = new ImageView(context) {
+            private Style last;
+            private int width, height;
+            private Path mask;
+            @Override protected void onDraw(Canvas canvas) {
+                Style current = style;
+                if (current == Style.OFF || getDrawable() instanceof Artwork) {
+                    super.onDraw(canvas);
+                    return;
+                }
+                // Settings-only modules may have no 1x1 bitmap in the desktop cache.
+                if (!current.equals(last) || width != getWidth() || height != getHeight()) {
+                    last = current;
+                    width = getWidth();
+                    height = getHeight();
+                    mask = PackageIconShape.contour(width, height,
+                            current.dp * getResources().getDisplayMetrics().density, current.percent);
+                }
+                int save = canvas.save();
+                canvas.clipPath(mask);
+                try { super.onDraw(canvas); } finally { canvas.restoreToCount(save); }
+            }
+        };
+        view.setImageDrawable(original);
+        bind(view, new Key(pkg, null), IMAGE);
+        return view;
+    }
+
     void bindNotification(ImageView v, StatusBarNotification n) {
         bind(v, n != null && n.getUser().equals(Process.myUserHandle()) && n.getNotification().getShortcutId() == null
                 ? new Key(n.getPackageName(), null) : null, IMAGE);
@@ -324,6 +356,7 @@ final class SharedLauncherIcons {
         pending.clear(); // Late replies from the previous preset cannot change a view.
         views.forEach((v, binding) -> {
             restore(v, binding.slot);
+            v.invalidate();
             if (next != Style.OFF) request(binding.key);
         });
     }
@@ -363,7 +396,7 @@ final class SharedLauncherIcons {
     }
 
     private void request(Key key) {
-        if (app == null || pending.containsKey(key)) return;
+        if (app == null || worker == null || pending.containsKey(key)) return;
         class Reply extends ResultReceiver implements Runnable {
             Reply() { super(main); }
             @Override public void run() { pending.remove(key, this); }
